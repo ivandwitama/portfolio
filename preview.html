@@ -129,6 +129,36 @@
   .stack span:nth-child(4) { background: #fff; color: var(--ink); }
   .b-stack p { font-size: 13.5px; color: #c4ccce; line-height: 1.45; }
 
+  /* Clickable bento */
+  .b-click { cursor: pointer; transition: transform .35s var(--ease), box-shadow .35s var(--ease); }
+  .b-click:hover { transform: translateY(-4px); box-shadow: 0 24px 50px -24px rgba(0,0,0,.6); }
+  .b-click:focus-visible { outline: 2px solid var(--sage); outline-offset: 3px; }
+  .b-go { position: absolute; top: 18px; right: 18px; width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 16px; transition: transform .3s var(--ease); }
+  .b-click:hover .b-go, .b-click:hover .pill-top .ic { transform: rotate(45deg); }
+  .b-visual .pill-top .ic { transition: transform .3s var(--ease); }
+
+  /* Jump panel */
+  .jump-overlay { position: fixed; inset: 0; z-index: 70; background: rgba(8,12,14,.55); opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .jump { position: fixed; z-index: 71; left: 50%; top: 50%; width: min(520px, calc(100% - 28px)); max-height: min(640px, calc(100% - 40px)); background: #fff; border-radius: 24px; display: flex; flex-direction: column; transform: translate(-50%, -46%) scale(.97); opacity: 0; pointer-events: none; transition: transform .35s var(--ease), opacity .25s; }
+  .jump-open .jump-overlay { opacity: 1; pointer-events: auto; }
+  .jump-open .jump { transform: translate(-50%, -50%); opacity: 1; pointer-events: auto; }
+  .jump-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 24px 24px 14px; }
+  .jump-head h3 { font-size: 24px; line-height: 1.2; }
+  .jump-head p { font-size: 13.5px; color: var(--muted); margin-top: 4px; }
+  .jump-body { overflow-y: auto; padding: 0 14px 16px; }
+  .jump-group { font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; padding: 14px 10px 6px; }
+  .jump-item { width: 100%; display: flex; align-items: center; gap: 14px; padding: 10px; border: none; background: none; border-radius: 14px; cursor: pointer; text-align: left; font: inherit; color: var(--ink); transition: background .15s; }
+  .jump-item:hover, .jump-item:focus-visible { background: var(--bg); outline: none; }
+  .jump-item .ji-ic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 19px; flex-shrink: 0; }
+  .jump-item .ji-t { flex: 1; min-width: 0; }
+  .jump-item .ji-t b { display: block; font-family: var(--font-display); font-weight: 600; font-size: 16px; line-height: 1.3; }
+  .jump-item .ji-t small { font-size: 12.5px; color: var(--muted); }
+  .jump-item .ji-go { width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 14px; flex-shrink: 0; transition: transform .25s var(--ease); }
+  .jump-item:hover .ji-go { transform: rotate(45deg); }
+  @keyframes flash { 0%, 100% { box-shadow: 0 0 0 2px var(--ink); } 50% { box-shadow: 0 0 0 6px var(--sage-deep); } }
+  .card.flash { animation: flash .9s ease 2; }
+  .dark .card.flash { animation: none; box-shadow: 0 0 0 4px var(--sage); }
+
   /* ── Overview rows (count-up) ── */
   .overview { padding: 110px 0 40px; background: var(--bg-2); }
   .ov-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 44px; }
@@ -311,6 +341,16 @@
   </div>
 </aside>
 
+<!-- Jump panel (diisi otomatis dari card) -->
+<div class="jump-overlay" id="jump-overlay"></div>
+<div class="jump" id="jump" role="dialog" aria-modal="true" aria-labelledby="jump-title" aria-hidden="true">
+  <div class="jump-head">
+    <div><h3 id="jump-title"></h3><p id="jump-sub"></p></div>
+    <button class="oc-close" id="jump-close" type="button" aria-label="Tutup" data-en-aria-label="Close"><i class="ti ti-x" aria-hidden="true"></i></button>
+  </div>
+  <div class="jump-body" id="jump-body"></div>
+</div>
+
 <!-- Hero -->
 <header class="hero" id="top">
   <div class="wrap hero-grid">
@@ -333,15 +373,16 @@
       </div>
     </div>
 
-    <div class="bento" aria-hidden="true">
-      <div class="b b-stat">
+    <div class="bento">
+      <div class="b b-stat b-click" role="button" tabindex="0" data-jump="all" aria-haspopup="dialog">
+        <span class="b-go" aria-hidden="true"><i class="ti ti-arrow-up-right"></i></span>
         <span class="b-k" data-en="Projects">Project</span>
         <span class="b-v" data-count="projects">0</span>
         <span class="b-chip"><i class="ti ti-trending-up"></i><span data-count="categories">0</span>&nbsp;<span data-en="categories">kategori</span></span>
       </div>
-      <div class="b b-visual">
-        <span class="pill-top"><span data-en="Live demos">Live demo</span> <span class="ic"><i class="ti ti-player-play-filled"></i></span></span>
-        <svg viewBox="0 0 400 260" preserveAspectRatio="none">
+      <div class="b b-visual b-click" role="button" tabindex="0" data-jump="demo" aria-haspopup="dialog">
+        <span class="pill-top"><span data-en="Try a live demo">Coba live demo</span> <span class="ic" aria-hidden="true"><i class="ti ti-arrow-up-right"></i></span></span>
+        <svg viewBox="0 0 400 260" preserveAspectRatio="none" aria-hidden="true">
           <defs>
             <linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CBE1E4" stop-opacity=".55"/><stop offset="1" stop-color="#CBE1E4" stop-opacity="0"/></linearGradient>
           </defs>
@@ -351,7 +392,7 @@
         </svg>
         <div class="glass"><span class="ok"><i class="ti ti-check"></i></span><span><small data-en="Live demos">Live demo</small><strong data-count="demos">0</strong></span></div>
       </div>
-      <div class="b b-stack">
+      <div class="b b-stack" aria-hidden="true">
         <span class="b-k" data-en="Built with">Dibangun dengan</span>
         <div class="stack"><span><i class="ti ti-sparkles"></i></span><span><i class="ti ti-binary-tree"></i></span><span><i class="ti ti-table"></i></span><span><i class="ti ti-code"></i></span></div>
         <p>Claude · n8n · Apps Script · HTML/JS</p>
@@ -918,7 +959,70 @@
   document.getElementById('oc-close').addEventListener('click', () => setOC(false));
   document.getElementById('oc-overlay').addEventListener('click', () => setOC(false));
   oc.querySelectorAll('.oc-links a').forEach(a => a.addEventListener('click', () => setOC(false)));
-  addEventListener('keydown', e => { if (e.key === 'Escape') setOC(false); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') { setOC(false); setJump(false); } });
+
+  /* ── Jump panel: shortcut dari kartu Projects / Live demos ke card ── */
+  const jump = document.getElementById('jump');
+  const jBody = document.getElementById('jump-body');
+  const GROUPS = { finance: 'Finance', trading: 'Trading & Investing', others: 'Others' };
+  const TXT = {
+    en: { all: ['All projects', n => n + ' projects · pick one to jump to it'], demo: ['Live demos', n => n + ' projects you can try in the browser'], demoHint: 'Live demo', noDemo: 'Details' },
+    id: { all: ['Semua project', n => n + ' project · pilih untuk langsung ke card-nya'], demo: ['Live demo', n => n + ' project yang bisa dicoba di browser'], demoHint: 'Live demo', noDemo: 'Detail' }
+  };
+  let lastTrigger = null;
+  function setJump(open) {
+    root.classList.toggle('jump-open', open);
+    jump.setAttribute('aria-hidden', String(!open));
+    if (!open && lastTrigger) { lastTrigger.focus({ preventScroll: true }); lastTrigger = null; }
+  }
+  function openJump(kind, trigger) {
+    lastTrigger = trigger;
+    const t = TXT[root.lang === 'id' ? 'id' : 'en'];
+    const list = [...document.querySelectorAll('section.section')].map(sec => ({
+      sec, cards: [...sec.querySelectorAll('.card')].filter(c => kind === 'all' || c.querySelector('.drawer-demo-link, .drawer-demo-link-green'))
+    })).filter(g => g.cards.length);
+    const total = list.reduce((a, g) => a + g.cards.length, 0);
+    document.getElementById('jump-title').textContent = t[kind][0];
+    document.getElementById('jump-sub').textContent = t[kind][1](total);
+    jBody.innerHTML = '';
+    list.forEach(g => {
+      const h = document.createElement('p'); h.className = 'jump-group'; h.textContent = GROUPS[g.sec.id] || g.sec.id; jBody.appendChild(h);
+      g.cards.forEach(card => {
+        const ic = card.querySelector('.card-icon');
+        const badge = card.querySelector('.card-badge');
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'jump-item';
+        btn.innerHTML = '<span class="ji-ic"></span><span class="ji-t"><b></b><small></small></span><span class="ji-go"><i class="ti ti-arrow-up-right"></i></span>';
+        const icSlot = btn.querySelector('.ji-ic');
+        if (ic) { icSlot.className = 'ji-ic ' + [...ic.classList].filter(c => c.startsWith('icon-')).join(' '); icSlot.innerHTML = ic.innerHTML; }
+        btn.querySelector('b').textContent = card.querySelector('.card-title').textContent.trim();
+        btn.querySelector('small').textContent = badge ? badge.textContent.trim() : '';
+        btn.addEventListener('click', () => goToCard(card));
+        jBody.appendChild(btn);
+      });
+    });
+    setJump(true);
+    const first = jBody.querySelector('.jump-item'); if (first) first.focus({ preventScroll: true });
+  }
+  function goToCard(card) {
+    lastTrigger = null;
+    setJump(false);
+    card.classList.add('in');
+    card.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    setTimeout(() => {
+      if (!card.querySelector('.card-drawer')) document.querySelectorAll('.card.is-open').forEach(c => c.classList.remove('is-open'));
+      else if (!card.classList.contains('is-open')) toggleCard(card);
+      setTimeout(() => card.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' }), 480);
+      card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+      setTimeout(() => card.classList.remove('flash'), 2000);
+    }, reduce ? 0 : 650);
+  }
+  document.querySelectorAll('.b-click').forEach(el => {
+    el.addEventListener('click', () => openJump(el.dataset.jump, el));
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openJump(el.dataset.jump, el); } });
+  });
+  document.getElementById('jump-close').addEventListener('click', () => setJump(false));
+  document.getElementById('jump-overlay').addEventListener('click', () => setJump(false));
 })();
 </script>
 </body>
