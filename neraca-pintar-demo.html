@@ -624,7 +624,7 @@ tr.total td{border-top:1px solid var(--ink);border-bottom:3px double var(--ink)}
 <div id="bar"></div>
 <div class="app" id="app" hidden>
   <header class="top no-print">
-    <button class="logo" type="button" data-go-home aria-label="Beranda"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="9" fill="#0E0F13"/><path d="M10.5 21.5V10.5l11 11V10.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.6" cy="8.4" r="3.1" fill="#6D4AFF" stroke="#fff" stroke-width="1.4"/></svg></button>
+    <button class="logo" type="button" data-go-home aria-label="Beranda"><svg viewBox="6 6 88 88" aria-hidden="true"><defs><clipPath id="npClip"><rect x="39" y="27" width="22" height="46"/></clipPath></defs><rect x="6" y="6" width="88" height="88" rx="28" fill="#0E0F13"/><polygon points="29,27 42,27 71,73 58,73" fill="#6D4AFF" clip-path="url(#npClip)"/><rect x="27" y="27" width="13" height="46" rx="3.5" fill="#fff"/><rect x="60" y="27" width="13" height="46" rx="3.5" fill="#fff"/></svg></button>
     <div class="co"><b id="appName">Neraca Pintar</b><span id="companyName"></span></div>
     <nav class="nav" id="nav" aria-label="Menu utama"></nav>
     <div class="top-r">
@@ -690,7 +690,9 @@ window.HtmlService={};
 function hasDate(o){if(o instanceof Date)return true;if(o&&typeof o==='object')return Object.values(o).some(hasDate);return false}
 function runner(ok,ko){return new Proxy({},{get(_,k){if(k==='withSuccessHandler')return f=>runner(f,ko);if(k==='withFailureHandler')return f=>runner(ok,f);
  return (...a)=>setTimeout(()=>{try{if(typeof window[k]!=='function')throw new Error('Fungsi server tidak ada: '+k);const r=window[k](...JSON.parse(JSON.stringify(a)));if(hasDate(r))console.error('DATE RETURNED from '+k);ok&&ok(r===undefined?null:JSON.parse(JSON.stringify(r)))}catch(e){console.warn('SERVER '+k+': '+e.message);ko&&ko({message:e.message})}},30)}})}
-window.google={script:{run:runner()}};
+window.__mail=[];window.MailApp={sendEmail:o=>{window.__mail.push(o)},getRemainingDailyQuota:()=>100};
+window.ScriptApp={getService:()=>({getUrl:()=>'https://script.google.com/macros/s/DEMO/exec'})};
+window.google={script:{run:runner(),url:{getLocation:cb=>{const q=new URLSearchParams(location.search);const o={};q.forEach((v,k)=>o[k]=v);setTimeout(()=>cb({parameter:o}),10)}},history:{replace:()=>{}}}};
 })();
 
 </script>
@@ -1511,7 +1513,7 @@ var SCHEMA = {
   DOKUMEN:       { key: 'no', cols: [['no', 'text'], ['jenis', 'text'], ['tanggal', 'date'], ['jatuh_tempo', 'date'], ['kontak', 'text'], ['no_eksternal', 'text'],
                                     ['cabang', 'text'], ['proyek', 'text'], ['ref', 'text'], ['status', 'text'], ['ppn_aktif', 'text'], ['subtotal', 'num'],
                                     ['dpp', 'num'], ['ppn', 'num'], ['pph23', 'num'], ['total', 'num'], ['dibayar', 'num'], ['catatan', 'text'],
-                                    ['no_jurnal', 'text'], ['dibuat_oleh', 'text'], ['dibuat_pada', 'ts']] },
+                                    ['no_jurnal', 'text'], ['dibuat_oleh', 'text'], ['dibuat_pada', 'ts'], ['saldo_awal', 'text']] },
   DOKUMEN_BARIS: { key: null, cols: [['no_dok', 'text'], ['urut', 'int'], ['kode_barang', 'text'], ['deskripsi', 'text'], ['akun', 'text'], ['qty', 'num'],
                                       ['harga', 'num'], ['diskon_pct', 'num'], ['jumlah', 'num'], ['pph23', 'text'], ['ref_urut', 'int'], ['qty_lanjut', 'num'],
                                       ['nilai_pokok', 'num']] },
@@ -1532,7 +1534,8 @@ var SCHEMA = {
   GAJI:          { key: 'no', cols: [['no', 'text'], ['periode', 'text'], ['karyawan', 'text'], ['ptkp', 'text'], ['bruto', 'num'], ['pph21', 'num'],
                                     ['neto', 'num'], ['metode', 'text'], ['akun_kas', 'text'], ['no_jurnal', 'text'], ['status', 'text'], ['dibuat_pada', 'ts']] },
   USERS:         { key: 'username', cols: [['username', 'text'], ['nama', 'text'], ['role', 'text'], ['salt', 'text'], ['hash', 'text'],
-                                          ['aktif', 'text'], ['harus_ganti', 'text'], ['login_terakhir', 'ts'], ['dibuat_pada', 'ts'], ['dibuat_oleh', 'text']] },
+                                          ['aktif', 'text'], ['harus_ganti', 'text'], ['login_terakhir', 'ts'], ['dibuat_pada', 'ts'], ['dibuat_oleh', 'text'],
+                                          ['email', 'text'], ['sesi_ver', 'int']] },
   AUDIT_LOG:     { key: null, cols: [['waktu', 'ts'], ['user', 'text'], ['aksi', 'text'], ['detail', 'text']] }
 };
 
@@ -1824,6 +1827,9 @@ function rpc(token, name, args) {
   if (name === 'auth_status') return auth_status_(token);
   if (name === 'auth_login') return auth_login_(args[0] || {});
   if (name === 'auth_setupOwner') return auth_setupOwner_(args[0] || {});
+  if (name === 'auth_forgot') return auth_forgot_(args[0] || {});
+  if (name === 'auth_resetCheck') return auth_resetCheck_(args[0]);
+  if (name === 'auth_reset') return auth_reset_(args[0] || {});
   var u = auth_session_(token);
   if (!u) throw new Error('SESI_HABIS: Sesi Anda berakhir. Silakan masuk lagi.');
   var cap = API_CAP[name];
@@ -1851,27 +1857,32 @@ function auth_hash_(pw, salt) {
 
 function auth_token_() { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); }
 
+/** Isi sesi = username|versi. Versi naik setiap password diganti/direset → semua sesi lama otomatis tidak berlaku. */
 function auth_newSession_(username) {
-  var t = auth_token_();
-  auth_cache_().put('np_s_' + t, username, AUTH_TTL);
+  var t = auth_token_(), row = DB_find_('USERS', 'username', username);
+  auth_cache_().put('np_s_' + t, username + '|' + (row ? Number(row.sesi_ver) || 0 : 0), AUTH_TTL);
   return t;
 }
+
+/** Naikkan versi sesi pengguna (dipanggil bersama perubahan password). */
+function auth_bumpSesi_(row) { return (Number(row.sesi_ver) || 0) + 1; }
 
 /** Mengembalikan baris pengguna aktif untuk token, sekaligus memperpanjang sesi. */
 function auth_session_(token) {
   if (!token || typeof token !== 'string' || token.length < 20) return null;
-  var c = auth_cache_(), uname = c.get('np_s_' + token);
-  if (!uname) return null;
+  var c = auth_cache_(), val = c.get('np_s_' + token);
+  if (!val) return null;
+  var parts = String(val).split('|'), uname = parts[0], ver = Number(parts[1]) || 0;
   var u = auth_user_(uname);
-  if (!u || u.aktif === 'TIDAK' || !ROLES[u.role]) { c.remove('np_s_' + token); return null; }
-  c.put('np_s_' + token, uname, AUTH_TTL);
+  if (!u || u.aktif === 'TIDAK' || !ROLES[u.role] || u.sesi_ver !== ver) { c.remove('np_s_' + token); return null; }
+  c.put('np_s_' + token, val, AUTH_TTL);
   return u;
 }
 
 function auth_user_(username) {
   username = String(username || '').trim().toLowerCase();
   var u = DB_find_('USERS', 'username', username);
-  return u ? { username: u.username, nama: u.nama, role: u.role, aktif: u.aktif, harus_ganti: u.harus_ganti } : null;
+  return u ? { username: u.username, nama: u.nama, role: u.role, aktif: u.aktif, harus_ganti: u.harus_ganti, email: u.email || '', sesi_ver: Number(u.sesi_ver) || 0 } : null;
 }
 
 function auth_can_(role, cap) { return !!ROLES[role] && ROLES[role].caps.indexOf(cap) >= 0; }
@@ -1884,6 +1895,16 @@ function auth_validPw_(pw) {
   if (pw.length < 8) throw new Error('Password minimal 8 karakter.');
   if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) throw new Error('Password harus berisi huruf dan angka.');
   return pw;
+}
+
+function auth_validEmail_(e) {
+  e = String(e || '').trim().toLowerCase();
+  if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error('Format email tidak valid.');
+  return e;
+}
+
+function auth_emailTaken_(email, kecuali) {
+  return !!email && DB_all_('USERS').some(function (u) { return String(u.email || '').toLowerCase() === email && u.username !== kecuali; });
 }
 
 function auth_validUsername_(u) {
@@ -1935,8 +1956,9 @@ function auth_setupOwner_(p) {
     var uname = auth_validUsername_(p.username), nama = String(p.nama || '').trim();
     if (!nama) throw new Error('Isi nama Anda.');
     auth_validPw_(p.password);
+    var email = auth_validEmail_(p.email);
     var salt = auth_token_().slice(0, 24);
-    DB_insert_('USERS', [{ username: uname, nama: nama, role: 'OWNER', salt: salt, hash: auth_hash_(p.password, salt),
+    DB_insert_('USERS', [{ username: uname, nama: nama, role: 'OWNER', salt: salt, hash: auth_hash_(p.password, salt), email: email, sesi_ver: 0,
                            aktif: 'YA', harus_ganti: 'TIDAK', dibuat_pada: new Date(), dibuat_oleh: uname }]);
     CTX_ = auth_user_(uname);
     log_('BUAT_OWNER', uname);
@@ -1953,7 +1975,10 @@ function api_gantiPassword_(p) {
     auth_validPw_(p.baru);
     if (p.baru === p.lama) throw new Error('Password baru harus berbeda dari yang lama.');
     var salt = auth_token_().slice(0, 24);
-    DB_update_('USERS', row, { salt: salt, hash: auth_hash_(p.baru, salt), harus_ganti: 'TIDAK' });
+    var ver = auth_bumpSesi_(row);
+    DB_update_('USERS', row, { salt: salt, hash: auth_hash_(p.baru, salt), harus_ganti: 'TIDAK', sesi_ver: ver });
+    // sesi yang sedang dipakai tetap berlaku; sesi di perangkat lain keluar otomatis
+    if (CTX_.token) auth_cache_().put('np_s_' + CTX_.token, CTX_.username + '|' + ver, AUTH_TTL);
     log_('GANTI_PASSWORD', CTX_.username);
     return true;
   });
@@ -1961,7 +1986,7 @@ function api_gantiPassword_(p) {
 
 function api_userList_() {
   return DB_all_('USERS').map(function (u) {
-    return { username: u.username, nama: u.nama, role: u.role, aktif: u.aktif || 'YA', harus_ganti: u.harus_ganti,
+    return { username: u.username, nama: u.nama, role: u.role, aktif: u.aktif || 'YA', harus_ganti: u.harus_ganti, email: u.email || '',
              login_terakhir: u.login_terakhir ? Utilities.formatDate(new Date(u.login_terakhir), tz_(), 'yyyy-MM-dd HH:mm') : '' };
   });
 }
@@ -1985,9 +2010,14 @@ function api_userSave_(p) {
       if (owners.length <= 1) throw new Error('Harus ada minimal satu Owner aktif.');
     }
     var patch = { nama: nama, role: role, aktif: aktif };
+    if (p.email !== undefined) {
+      patch.email = auth_validEmail_(p.email);
+      if (auth_emailTaken_(patch.email, uname)) throw new Error('Email ' + patch.email + ' sudah dipakai pengguna lain.');
+    }
     if (p.password) {
       auth_validPw_(p.password);
       patch.salt = auth_token_().slice(0, 24); patch.hash = auth_hash_(p.password, patch.salt); patch.harus_ganti = 'YA';
+      patch.sesi_ver = baru ? 0 : auth_bumpSesi_(row);
     } else if (baru) throw new Error('Isi password sementara untuk pengguna baru.');
     if (baru) {
       patch.username = uname; patch.dibuat_pada = new Date(); patch.dibuat_oleh = CTX_.username;
@@ -2001,12 +2031,118 @@ function api_userSave_(p) {
 /** Ringkasan untuk tampilan: siapa yang login dan apa yang boleh. */
 function auth_me_() {
   if (!CTX_) return null;
-  return { username: CTX_.username, nama: CTX_.nama, role: CTX_.role, roleLabel: ROLES[CTX_.role].label,
+  return { username: CTX_.username, nama: CTX_.nama, email: CTX_.email || '', role: CTX_.role, roleLabel: ROLES[CTX_.role].label,
            caps: ROLES[CTX_.role].caps, harus_ganti: CTX_.harus_ganti === 'YA' };
 }
 
 function auth_roles_() {
   var o = {}; Object.keys(ROLES).forEach(function (k) { o[k] = { label: ROLES[k].label, ket: ROLES[k].ket }; }); return o;
+}
+
+/* ================= Pemulihan dari spreadsheet ================= */
+
+/**
+ * Menu spreadsheet: Neraca Pintar → Reset password pengguna.
+ * Hanya bisa dijalankan dari dalam spreadsheet (butuh SpreadsheetApp.getUi), jadi hanya pemilik file
+ * yang bisa memakainya. Dipanggil dari web app akan gagal karena getUi tidak tersedia di sana.
+ */
+function menuResetPassword() {
+  var ui = SpreadsheetApp.getUi();
+  auth_ensure_();
+  var users = DB_all_('USERS');
+  if (!users.length) { ui.alert('Belum ada pengguna. Buka aplikasi web untuk membuat akun Owner.'); return; }
+  var daftar = users.map(function (u) { return '• ' + u.username + ' — ' + u.nama + ' (' + (ROLES[u.role] || {}).label + (u.aktif === 'TIDAK' ? ', nonaktif' : '') + ')'; }).join('\n');
+  var r = ui.prompt('Reset password', 'Pengguna terdaftar:\n' + daftar + '\n\nKetik username yang lupa password:', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var uname = String(r.getResponseText() || '').trim().toLowerCase();
+  var row = DB_find_('USERS', 'username', uname);
+  if (!row) { ui.alert('Username "' + uname + '" tidak ditemukan.'); return; }
+  var pw = auth_tempPassword_(), salt = auth_token_().slice(0, 24);
+  DB_update_('USERS', row, { salt: salt, hash: auth_hash_(pw, salt), harus_ganti: 'YA', aktif: 'YA', sesi_ver: auth_bumpSesi_(row) });
+  auth_cache_().remove('np_f_' + uname);
+  CTX_ = { username: 'pemilik-file', role: 'OWNER' };
+  log_('RESET_PASSWORD_DARI_SHEET', uname);
+  ui.alert('Password sementara untuk ' + uname + ':\n\n' + pw + '\n\nMasuk dengan password ini, lalu aplikasi meminta password baru. Catat sekarang — password ini tidak ditampilkan lagi.');
+}
+
+function auth_tempPassword_() {
+  var h = 'abcdefghjkmnpqrstuvwxyz', a = '23456789', s = '';
+  for (var i = 0; i < 6; i++) s += h.charAt(Math.floor(Math.random() * h.length));
+  return s + a.charAt(Math.floor(Math.random() * a.length)) + a.charAt(Math.floor(Math.random() * a.length));
+}
+
+/* ================= Lupa password lewat email ================= */
+
+var AUTH_RESET_TTL = 1800;      // link berlaku 30 menit
+var AUTH_RESET_MAX = 3;         // maksimal 3 permintaan per username/email per jam
+
+function auth_digest_(s) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'np-reset|' + s, Utilities.Charset.UTF_8));
+}
+
+/**
+ * Kirim link reset ke email pengguna. Jawaban selalu sama, ada atau tidak ada akunnya,
+ * supaya orang luar tidak bisa menebak username/email yang terdaftar.
+ */
+function auth_forgot_(p) {
+  auth_ensure_();
+  var q = String(p.user || '').trim().toLowerCase();
+  var jawab = { ok: true, pesan: 'Jika akun tersebut terdaftar dan memiliki email, link untuk membuat password baru sudah dikirim. Link berlaku 30 menit. Cek juga folder Spam. Tidak menerima email? Minta Owner mereset password Anda.' };
+  if (q.length < 3) throw new Error('Isi username atau email Anda.');
+  var c = auth_cache_(), kr = 'np_rl_' + auth_digest_(q), n = Number(c.get(kr) || 0);
+  if (n >= AUTH_RESET_MAX) throw new Error('Terlalu banyak permintaan. Coba lagi dalam 1 jam.');
+  c.put(kr, String(n + 1), 3600);
+  var row = DB_all_('USERS').filter(function (u) { return u.username === q || String(u.email || '').toLowerCase() === q; })[0];
+  if (!row || row.aktif === 'TIDAK' || !row.email) return jawab;
+  // batas per akun (gabungan username & email); diam-diam, agar tidak membocorkan akun mana yang ada
+  var ku = 'np_rl_u_' + row.username, nu = Number(c.get(ku) || 0);
+  if (nu >= AUTH_RESET_MAX) return jawab;
+  c.put(ku, String(nu + 1), 3600);
+  var token = auth_token_() + auth_token_().slice(0, 16);
+  c.put('np_r_' + auth_digest_(token), row.username, AUTH_RESET_TTL);
+  var url = auth_appUrl_();
+  if (!url) { log_('RESET_EMAIL_GAGAL', row.username + ': URL web app tidak ditemukan'); return jawab; }
+  var link = url + '?reset=' + encodeURIComponent(token), s = settings_(), nmApp = APP_NAME + (s.nama_perusahaan ? ' — ' + s.nama_perusahaan : '');
+  try {
+    MailApp.sendEmail({
+      to: row.email, name: nmApp, subject: 'Buat password baru ' + APP_NAME,
+      body: 'Halo ' + row.nama + ',\n\nAda permintaan membuat password baru untuk akun ' + row.username + ' di ' + nmApp + '.\n\n' +
+            'Buka link ini dalam 30 menit:\n' + link + '\n\nJika Anda tidak memintanya, abaikan email ini. Password Anda tidak berubah.',
+      htmlBody: '<div style="font-family:Arial,sans-serif;font-size:15px;color:#0E0F13;max-width:480px">' +
+        '<p>Halo ' + auth_escHtml_(row.nama) + ',</p><p>Ada permintaan membuat password baru untuk akun <b>' + auth_escHtml_(row.username) + '</b> di ' + auth_escHtml_(nmApp) + '.</p>' +
+        '<p><a href="' + link + '" style="display:inline-block;background:#0E0F13;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px">Buat password baru</a></p>' +
+        '<p style="color:#565862;font-size:13px">Link berlaku 30 menit dan hanya bisa dipakai sekali. Jika Anda tidak memintanya, abaikan email ini; password Anda tidak berubah.</p></div>'
+    });
+    log_('RESET_EMAIL_DIKIRIM', row.username);
+  } catch (e) { log_('RESET_EMAIL_GAGAL', row.username + ': ' + e.message); }
+  return jawab;
+}
+
+function auth_escHtml_(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+function auth_appUrl_() { try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; } }
+
+function auth_resetCheck_(token) {
+  auth_ensure_();
+  var uname = token ? auth_cache_().get('np_r_' + auth_digest_(String(token))) : null;
+  var u = uname ? auth_user_(uname) : null;
+  return u && u.aktif !== 'TIDAK' ? { valid: true, nama: u.nama, username: u.username } : { valid: false };
+}
+
+function auth_reset_(p) {
+  auth_ensure_();
+  return withLock_(function () {
+    var c = auth_cache_(), key = 'np_r_' + auth_digest_(String(p.token || '')), uname = p.token ? c.get(key) : null;
+    var row = uname ? DB_find_('USERS', 'username', uname) : null;
+    if (!row || row.aktif === 'TIDAK') throw new Error('Link sudah tidak berlaku atau kedaluwarsa. Minta link baru dari halaman masuk.');
+    auth_validPw_(p.password);
+    var salt = auth_token_().slice(0, 24);
+    DB_update_('USERS', row, { salt: salt, hash: auth_hash_(p.password, salt), harus_ganti: 'TIDAK', sesi_ver: auth_bumpSesi_(row) });
+    c.remove(key); c.remove('np_f_' + uname);
+    CTX_ = auth_user_(uname);
+    log_('RESET_PASSWORD_EMAIL', uname);
+    return { token: auth_newSession_(uname) };
+  });
 }
 
 </script>
@@ -2036,6 +2172,8 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu(APP_NAME)
     .addItem('Buka aplikasi di sini', 'bukaDialog')
     .addItem('Periksa / perbaiki struktur', 'setupSistem')
+    .addSeparator()
+    .addItem('Reset password pengguna (lupa password)', 'menuResetPassword')
     .addToUi();
 }
 
@@ -2615,6 +2753,17 @@ function api_docSave_(d) {
 function docSave_(d) {
   var T = DOC_TYPES[d.jenis];
   if (!T) throw new Error('Jenis dokumen tidak dikenal.');
+  // Saldo awal piutang/utang: faktur/tagihan lama yang belum lunas saat mulai memakai aplikasi.
+  // Jurnal: Piutang lawan Ekuitas Saldo Awal (atau Saldo Awal lawan Utang) — tanpa pendapatan, PPN, stok.
+  var SA = !!d.saldo_awal;
+  if (SA) {
+    if (d.jenis !== 'FAKTUR_JUAL' && d.jenis !== 'TAGIHAN_BELI') throw new Error('Saldo awal hanya untuk faktur penjualan atau tagihan pembelian.');
+    guard_('akuntansi');
+    if (!(num_(d.nilai) > 0)) throw new Error('Isi sisa tagihan yang belum dibayar.');
+    d.ref = ''; d.ppn = false; d.mewah = false; d.lunas_ke = ''; d.proyek = ''; d.timesheet_ids = [];
+    d.baris = [{ deskripsi: 'Saldo awal' + (d.no_eksternal ? ' ' + d.no_eksternal : ''), qty: 1, harga: num_(d.nilai) }];
+    d.catatan = 'Saldo awal' + (d.catatan ? ' — ' + d.catatan : '');
+  }
   var s = settings_(), coa = coa_(), coaMap = E_coaMap(coa), bMap = barangMap_(), kMap = kontakMap_();
   var tanggal = String(d.tanggal || '');
   if (!E_isDate(tanggal)) throw new Error('Tanggal tidak valid.');
@@ -2651,7 +2800,7 @@ function docSave_(d) {
     } else {
       if (T.barangSaja) throw new Error(n + 'pilih barang.');
       if (!o.deskripsi) throw new Error(n + 'isi keterangan atau pilih barang/jasa.');
-      if (T.jurnal) {
+      if (T.jurnal && !SA) {
         var a = coaMap[o.akun];
         if (!a) throw new Error(n + 'pilih akun untuk baris tanpa barang/jasa.');
         if (T.sisi === 'JUAL' && ['PENDAPATAN', 'PENDAPATAN_LAIN'].indexOf(a.tipe) < 0) throw new Error(n + 'akun harus akun pendapatan.');
@@ -2662,7 +2811,7 @@ function docSave_(d) {
     if (T.barangSaja && o.item.jenis !== 'BARANG') throw new Error(n + o.item.nama + ' adalah jasa, tidak bisa dikirim/diterima sebagai barang.');
     var isJasa = !o.item || o.item.jenis === 'JASA';
     o.pph23 = l.pph23 === undefined || l.pph23 === null || l.pph23 === '' ? (o.item ? o.item.kena_pph23 === 'YA' : isJasa) : !!l.pph23 && l.pph23 !== 'TIDAK';
-    if (!isJasa) o.pph23 = false;
+    if (!isJasa || SA) o.pph23 = false;
     if (o.ref_urut) {
       var sl = srcLines[o.ref_urut];
       if (!sl) throw new Error(n + 'baris sumber tidak ditemukan.');
@@ -2680,6 +2829,7 @@ function docSave_(d) {
   var pph23Rate = 0;
   if (d.jenis === 'FAKTUR_JUAL' && kontak.pemotong_pph23 === 'YA') pph23Rate = num_(s.pph23_tarif) || 2;
   if (d.jenis === 'TAGIHAN_BELI' && s.potong_pph23_vendor === 'YA') pph23Rate = (num_(s.pph23_tarif) || 2) * (String(kontak.npwp || '').trim() ? 1 : 2);
+  if (SA) pph23Rate = 0;
   var tot = E_docTotals(lines, { ppn: ppnAktif, tarif: num_(s.ppn_tarif), dppNilaiLain: s.ppn_dpp_nilai_lain === 'YA', mewah: !!d.mewah, pph23Rate: pph23Rate });
   lines.forEach(function (l, i) { l.jumlah = tot.jumlah[i]; });
 
@@ -2711,7 +2861,11 @@ function docSave_(d) {
       l.nilai_pokok = nilai;
     };
 
-    if (d.jenis === 'PENGIRIMAN') {
+    if (SA) {
+      lines[0].akun = acc('SALDO_AWAL');
+      if (T.sisi === 'JUAL') baris.push({ kode: acc('PIUTANG'), debit: tot.total, kredit: 0 }, { kode: acc('SALDO_AWAL'), debit: 0, kredit: tot.total });
+      else baris.push({ kode: acc('SALDO_AWAL'), debit: tot.total, kredit: 0 }, { kode: acc('UTANG'), debit: 0, kredit: tot.total });
+    } else if (d.jenis === 'PENGIRIMAN') {
       lines.forEach(stokKeluar);
     } else if (d.jenis === 'PENERIMAAN') {
       lines.forEach(function (l) {
@@ -2764,7 +2918,7 @@ function docSave_(d) {
   DB_insert_('DOKUMEN', [{ no: no, jenis: d.jenis, tanggal: tanggal, jatuh_tempo: T.tagihan ? jt : '', kontak: kontak.kode, no_eksternal: d.no_eksternal || '',
     cabang: cab, proyek: pry, ref: d.ref || '', status: 'TERBUKA', ppn_aktif: ppnAktif ? 'YA' : 'TIDAK', subtotal: tot.subtotal, dpp: tot.dpp,
     ppn: tot.ppn, pph23: tot.pph23, total: tot.total, dibayar: 0, catatan: d.catatan || '', no_jurnal: T.jurnal ? no : '',
-    dibuat_oleh: user_(), dibuat_pada: now }]);
+    dibuat_oleh: user_(), dibuat_pada: now, saldo_awal: SA ? 'YA' : '' }]);
   DB_insert_('DOKUMEN_BARIS', lines.map(function (l) {
     return { no_dok: no, urut: l.urut, kode_barang: l.kode_barang, deskripsi: l.deskripsi, akun: l.akun || '', qty: l.qty, harga: l.harga,
              diskon_pct: l.diskon_pct, jumlah: l.jumlah, pph23: l.pph23 ? 'YA' : 'TIDAK', ref_urut: l.ref_urut, qty_lanjut: 0, nilai_pokok: l.nilai_pokok || 0 };
@@ -3741,7 +3895,7 @@ function salesSummary_(dari, sampai, cabang) {
   });
   var perItem = {}, docs = {}, n = 0;
   DB_all_('DOKUMEN').forEach(function (d) {
-    if (d.jenis === 'FAKTUR_JUAL' && d.status !== 'BATAL' && E_inRange(d.tanggal, dari, sampai) && (!cabang || d.cabang === cabang)) { docs[d.no] = 1; n++; }
+    if (d.jenis === 'FAKTUR_JUAL' && d.status !== 'BATAL' && d.saldo_awal !== 'YA' && E_inRange(d.tanggal, dari, sampai) && (!cabang || d.cabang === cabang)) { docs[d.no] = 1; n++; }
   });
   DB_all_('DOKUMEN_BARIS').forEach(function (l) {
     if (!docs[l.no_dok]) return;
@@ -4343,12 +4497,12 @@ function isiDataContoh_() {
 
 </script>
 <script>(function(){
-var t=auth_setupOwner_({nama:"Rina Kusuma",username:"owner",password:"demo1234"}).token;
+var t=auth_setupOwner_({nama:"Rina Kusuma",username:"owner",password:"demo1234",email:"owner@contoh.id"}).token;
 CTX_=auth_user_("owner"); api_init_();
 api_wizard_({nama_perusahaan:"CV Kopi Nusantara (demo)", alamat_perusahaan:"Jl. Contoh No. 1, Malang", jenis_usaha:"CAMPURAN", bentuk_usaha:"CV", pkp:"YA"});
 isiDataContoh_();
 [["akuntan","Dimas Pratama","AKUNTAN"],["staf","Sari Lestari","STAF"],["viewer","Tono Wibowo","VIEWER"]].forEach(function(u){
-  api_userSave_({baru:true,username:u[0],nama:u[1],role:u[2],password:"demo1234"});
+  api_userSave_({baru:true,username:u[0],nama:u[1],role:u[2],password:"demo1234",email:u[0]+"@contoh.id"});
   DB_update_("USERS",DB_find_("USERS","username",u[0]),{harus_ganti:"TIDAK"});
 });
 CTX_=null; DB_clearCache_();
@@ -4511,7 +4665,7 @@ const can = c => !!(S.me && S.me.caps && S.me.caps.includes(c));
 const CAP_SEL = {
   input: '#kNew,#bNew,#prNew,#tsBtn,[data-p],[data-new],[data-next],[data-pay],[data-bill]',
   batal: '[data-cancel],[data-rev],[data-del],[data-un],[data-gc]',
-  akuntansi: '#opBtn,#tfBtn,#asRun,#asNew,#gPost,#gHit,[data-setor],#rkAll,#imGo,#agSave,[data-create],[data-dispose],#cNew,#cbNew'
+  akuntansi: '[data-saldo],#opBtn,#tfBtn,#asRun,#asNew,#gPost,#gHit,[data-setor],#rkAll,#imGo,#agSave,[data-create],[data-dispose],#cNew,#cbNew'
 };
 function capsApply(root) {
   if (!S.me) return;
@@ -4649,16 +4803,17 @@ function showAuth(mode, msg) {
       <p>${setup ? 'Akun pertama ini memegang semua akses: pengaturan, AI, dan pengelolaan pengguna lain.' : 'Masuk ke ' + esc((S.auth && S.auth.appName) || 'Neraca Pintar') + (co ? ' · ' + esc(co) : '') + '.'}</p>
       ${msg ? `<div class="err" role="alert">${esc(msg)}</div>` : ''}
       <div class="err" id="authErr" role="alert" hidden></div>
-      ${setup ? F('Nama lengkap', inp('auNama', '', 'autocomplete="name"')) : ''}
+      ${setup ? F('Nama lengkap', inp('auNama', '', 'autocomplete="name"')) + F('Email (untuk lupa password)', '<input type="email" id="auEmail" autocomplete="email" spellcheck="false">') : ''}
       ${F('Username', inp('auUser', '', 'autocomplete="username" autocapitalize="none" spellcheck="false"'))}
       ${F('Password', `<div class="pwrow"><input type="password" id="auPw" autocomplete="${setup ? 'new-password' : 'current-password'}"><button type="button" data-eye>Lihat</button></div>`)}
       ${setup ? F('Ulangi password', '<input type="password" id="auPw2" autocomplete="new-password">') + '<p class="small muted" style="margin:0">Minimal 8 karakter, berisi huruf dan angka.</p>'
         : '<label class="chk"><input type="checkbox" id="auIngat" checked> Ingat saya di perangkat ini</label>'}
       <button class="btn primary" type="submit" id="auGo">${setup ? 'Buat akun & masuk' : 'Masuk'}</button>
-      ${setup ? '' : '<p class="small muted">Lupa password? Minta Owner mereset password Anda dari menu Kelola pengguna.</p>'}
+      ${setup ? '' : '<button class="btn link" type="button" id="auLupa" style="align-self:center">Lupa password?</button>'}
     </form>
     <div class="ad"><div><h2>Pembukuan rapi, keputusan lebih cepat.</h2><p>Jurnal, faktur, pajak, dan laporan keuangan dalam satu tempat, dibantu asisten AI.</p></div>
       <svg viewBox="0 0 400 300" aria-hidden="true"><path d="M60 260a150 150 0 0 1 220-132" fill="none" stroke="#EF5B3A" stroke-width="22" stroke-linecap="round"/><path d="M312 150a150 150 0 0 1 28 110" fill="none" stroke="#F4C54E" stroke-width="22" stroke-linecap="round"/><path d="M100 262a110 110 0 0 1 200 0" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2" stroke-dasharray="3 7"/></svg></div></div>`;
+  if ($('#auLupa')) $('#auLupa').onclick = () => showForgot();
   $('[data-eye]', a).onclick = () => { const i = $('#auPw'); i.type = i.type === 'password' ? 'text' : 'password'; $('[data-eye]', a).textContent = i.type === 'password' ? 'Lihat' : 'Sembunyi'; };
   setTimeout(() => { const f = $(setup ? '#auNama' : '#auUser'); if (f) f.focus(); }, 50);
   $('#authF').onsubmit = e => {
@@ -4668,7 +4823,7 @@ function showAuth(mode, msg) {
       try {
         if (setup) {
           if ($('#auPw').value !== $('#auPw2').value) throw new Error('Kedua password tidak sama.');
-          const r = await rpcRaw('auth_setupOwner', [{ nama: $('#auNama').value, username: $('#auUser').value, password: $('#auPw').value }]);
+          const r = await rpcRaw('auth_setupOwner', [{ nama: $('#auNama').value, email: $('#auEmail').value, username: $('#auUser').value, password: $('#auPw').value }]);
           TOK.set(r.token, true);
         } else {
           const r = await rpcRaw('auth_login', [{ username: $('#auUser').value, password: $('#auPw').value }]);
@@ -4679,6 +4834,56 @@ function showAuth(mode, msg) {
     });
   };
 }
+/* Lupa password: minta link reset lewat email */
+function authShell(title, sub, body) {
+  const a = $('#auth'); a.hidden = false; $('#app').hidden = true;
+  a.innerHTML = `<div class="auth" style="grid-template-columns:1fr;width:min(480px,100%)"><form class="af" id="authF" autocomplete="on">
+    <div class="logo">${LOGO_SVG}</div><h1>${title}</h1><p>${sub}</p><div class="err" id="authErr" role="alert" hidden></div>${body}</form></div>`;
+  return a;
+}
+function showForgot() {
+  authShell('Lupa password', 'Masukkan username atau email akun Anda. Kami kirim link untuk membuat password baru.',
+    `${F('Username atau email', inp('fgU', '', 'autocomplete="username" autocapitalize="none" spellcheck="false"'))}
+     <button class="btn primary" type="submit" id="fgGo">Kirim link</button>
+     <button class="btn link" type="button" id="fgBack" style="align-self:center">Kembali ke halaman masuk</button>`);
+  $('#fgBack').onclick = () => showAuth('login');
+  setTimeout(() => $('#fgU').focus(), 50);
+  $('#authF').onsubmit = e => {
+    e.preventDefault();
+    act($('#fgGo'), async () => {
+      const err = $('#authErr'); err.hidden = true;
+      try {
+        const r = await rpcRaw('auth_forgot', [{ user: $('#fgU').value }]);
+        authShell('Cek email Anda', esc(r.pesan), '<button class="btn primary" type="button" id="fgDone">Kembali ke halaman masuk</button>');
+        $('#fgDone').onclick = () => showAuth('login');
+      } catch (x) { err.textContent = (x && x.message) || String(x); err.hidden = false; }
+    });
+  };
+}
+function showReset(token, info) {
+  if (!info.valid) {
+    authShell('Link tidak berlaku', 'Link sudah kedaluwarsa atau sudah dipakai. Minta link baru dari halaman masuk.', '<button class="btn primary" type="button" id="rsBack">Ke halaman masuk</button>');
+    $('#rsBack').onclick = () => showAuth('login'); return;
+  }
+  authShell('Buat password baru', `Untuk akun <b>${esc(info.username)}</b> (${esc(info.nama)}). Semua perangkat lain yang sedang masuk akan keluar otomatis.`,
+    `${F('Password baru', '<input type="password" id="rsP" autocomplete="new-password">')}${F('Ulangi password baru', '<input type="password" id="rsP2" autocomplete="new-password">')}
+     <p class="small muted" style="margin:0">Minimal 8 karakter, berisi huruf dan angka.</p><button class="btn primary" type="submit" id="rsGo">Simpan & masuk</button>`);
+  setTimeout(() => $('#rsP').focus(), 50);
+  $('#authF').onsubmit = e => {
+    e.preventDefault();
+    act($('#rsGo'), async () => {
+      const err = $('#authErr'); err.hidden = true;
+      try {
+        if ($('#rsP').value !== $('#rsP2').value) throw new Error('Kedua password tidak sama.');
+        const r = await rpcRaw('auth_reset', [{ token, password: $('#rsP').value }]);
+        TOK.set(r.token, false); $('#auth').hidden = true; $('#auth').innerHTML = '';
+        toast('Password baru tersimpan.'); init();
+      } catch (x) { err.textContent = (x && x.message) || String(x); err.hidden = false; }
+    });
+  };
+}
+const urlParams = () => new Promise(res => { try { google.script.url.getLocation(l => res((l && l.parameter) || {})); } catch (e) { res({}); } });
+
 function pwForm(forced) {
   const m = modal(forced ? 'Buat password baru' : 'Ganti password', `${forced ? '<div class="note warn" style="margin-top:0">Anda masuk dengan password sementara dari Owner. Buat password baru untuk melanjutkan.</div>' : ''}
     <div class="row" style="flex-direction:column;align-items:stretch">${F(forced ? 'Password sementara' : 'Password lama', '<input type="password" id="pwL" autocomplete="current-password">')}
@@ -4702,6 +4907,11 @@ async function boot() {
     const st = await rpcRaw('auth_status', []);
     S.auth = st; document.title = st.appName;
     if (st.perluOwner) return showAuth('setup');
+    const prm = await urlParams();
+    if (prm.reset) {
+      try { google.script.history.replace(null, {}, ''); } catch (e) {}
+      return showReset(prm.reset, await rpcRaw('auth_resetCheck', [prm.reset]));
+    }
     if (!st.login) { TOK.clear(); return showAuth('login'); }
     init();
   } catch (e) {
@@ -5190,7 +5400,7 @@ function docView(sisi) {
     const types = docTypesFor(sisi);
     v.innerHTML = `<div class="hdr"><div><h1>${jual ? 'Penjualan' : 'Pembelian'}</h1>
         <p class="sub">${jual ? 'Penawaran, pesanan, pengiriman, dan faktur ke customer.' : 'Pesanan, penerimaan barang, dan tagihan dari supplier.'} Klik dokumen untuk melanjutkan ke tahap berikutnya.</p></div>
-        <div class="row">${types.map(t => `<button class="btn ${DOCT[t].tagihan ? 'primary' : ''}" type="button" data-new="${t}">${DOCT[t].tagihan ? (jual ? 'Buat faktur' : 'Catat tagihan') : '+ ' + DOCT[t].label}</button>`).join('')}</div></div>
+        <div class="row"><button class="btn" type="button" id="sa${sisi}" data-saldo>Saldo awal ${jual ? 'piutang' : 'utang'}</button>${types.map(t => `<button class="btn ${DOCT[t].tagihan ? 'primary' : ''}" type="button" data-new="${t}">${DOCT[t].tagihan ? (jual ? 'Buat faktur' : 'Catat tagihan') : '+ ' + DOCT[t].label}</button>`).join('')}</div></div>
       <div class="toolbar">
         ${seg('dj' + sisi, [['', 'Semua']].concat(types.map(t => [t, DOCT[t].label])), stt.jenis)}
         ${seg('ds' + sisi, [['', 'Semua status'], ['BELUM_LUNAS', 'Belum lunas'], ['TERBUKA', 'Terbuka'], ['SELESAI', 'Selesai'], ['LUNAS', 'Lunas'], ['BATAL', 'Batal']], stt.status)}
@@ -5198,6 +5408,7 @@ function docView(sisi) {
       </div>
       <div class="panel" id="dl${sisi}">${skeleton(6)}</div>`;
     $$('[data-new]', v).forEach(b => b.onclick = () => docForm({ jenis: b.dataset.new }));
+    $('#sa' + sisi).onclick = () => saldoAwalForm(sisi);
     bindSeg('dj' + sisi, x => { stt.jenis = x; loadDocs(sisi); });
     bindSeg('ds' + sisi, x => { stt.status = x; loadDocs(sisi); });
     let tm; $('#dq' + sisi).oninput = () => { clearTimeout(tm); tm = setTimeout(() => loadDocs(sisi), 250); };
@@ -5224,6 +5435,25 @@ async function loadDocs(sisi) {
   } catch (e) { fail(e); }
 }
 function reloadDocLists() { ['JUAL', 'BELI'].forEach(s => { if ($('#dl' + s)) loadDocs(s); }); }
+
+/* ---------- saldo awal piutang / utang ---------- */
+function saldoAwalForm(sisi) {
+  const jual = sisi === 'JUAL', jenis = jual ? 'FAKTUR_JUAL' : 'TAGIHAN_BELI';
+  const m = modal(`Saldo awal ${jual ? 'piutang' : 'utang'}`, `<p class="small muted" style="margin-top:0">Untuk ${jual ? 'faktur penjualan' : 'tagihan pembelian'} lama yang belum lunas saat Anda mulai memakai aplikasi. Masukkan satu per faktur supaya umur ${jual ? 'piutang' : 'utang'} dan pelunasannya tercatat rapi. Jurnalnya ke akun Ekuitas Saldo Awal, jadi tidak menambah ${jual ? 'pendapatan' : 'beban'} atau PPN.</p>
+    <div class="row">${F(jual ? 'Customer' : 'Supplier', sel('saK', optKontak(jual ? ['CUSTOMER', 'KEDUANYA'] : ['SUPPLIER', 'KEDUANYA'])), 'grow')}${F('No. faktur lama', inp('saNo', '', 'placeholder="mis. INV-0912"'))}</div>
+    <div class="row" style="margin-top:10px">${F('Tanggal faktur', inpD('saT', S.today))}${F('Jatuh tempo', inpD('saJ', ''))}${F('Sisa belum dibayar', inpN('saN', ''), 'grow')}</div>
+    <div class="row" style="margin-top:10px">${F('Catatan (opsional)', inp('saC', ''), 'grow')}</div>`,
+    `<button class="btn" data-x>Batal</button><button class="btn" id="saLagi">Simpan &amp; tambah lagi</button><button class="btn primary" id="saS">Simpan</button>`, 'md');
+  m.querySelector('[data-x]').onclick = m.close;
+  const save = again => async () => {
+    const r = await gs('api_docSave', { jenis, saldo_awal: true, kontak: $('#saK', m).value, no_eksternal: $('#saNo', m).value, tanggal: $('#saT', m).value,
+      jatuh_tempo: $('#saJ', m).value, nilai: parseNum($('#saN', m).value), catatan: $('#saC', m).value });
+    toast(`${r.no} tersimpan sebagai saldo awal.`); reloadDocLists();
+    if (again) { $('#saNo', m).value = ''; $('#saN', m).value = ''; $('#saC', m).value = ''; $('#saNo', m).focus(); } else m.close();
+  };
+  $('#saS', m).onclick = () => act($('#saS', m), save(false));
+  $('#saLagi', m).onclick = () => act($('#saLagi', m), save(true));
+}
 
 /* ---------- form dokumen ---------- */
 function pph23RateFor(jenis, kontak) {
@@ -6359,6 +6589,7 @@ loaders.pengaturan = arg => {
   const userForm = u => {
     const baru = !u.username;
     const m = modal(baru ? 'Tambah pengguna' : 'Ubah ' + u.nama, `<div class="row">${F('Nama', inp('uN', u.nama), 'grow')}${F('Username', inp('uU', u.username, baru ? 'autocapitalize="none" spellcheck="false" placeholder="mis. sari"' : 'disabled'))}</div>
+      <div class="row" style="margin-top:10px">${F('Email (untuk lupa password)', '<input type="email" id="uE" value="' + esc(u.email || '') + '" spellcheck="false" autocomplete="off">', 'grow')}</div>
       <div class="row" style="margin-top:10px">${F('Peran', sel('uR', Object.keys(S.roles).map(k => opt(k, S.roles[k].label, u.role || 'STAF')).join('')), 'grow')}${baru ? '' : F('Status', sel('uA', opt('YA', 'Aktif', u.aktif) + opt('TIDAK', 'Nonaktif', u.aktif)))}</div>
       <p class="small muted" id="uRk"></p>
       <div class="row">${F(baru ? 'Password sementara' : 'Reset password (kosongkan bila tidak diubah)', '<input type="text" id="uP" autocomplete="off" spellcheck="false">', 'grow')}<button class="btn" type="button" id="uGen">Buatkan</button></div>
@@ -6368,13 +6599,13 @@ loaders.pengaturan = arg => {
     $('#uGen', m).onclick = () => { const c = 'abcdefghjkmnpqrstuvwxyz', d = '23456789'; let p = ''; for (let i = 0; i < 6; i++) p += c[Math.floor(Math.random() * c.length)]; p += d[Math.floor(Math.random() * d.length)] + d[Math.floor(Math.random() * d.length)]; $('#uP', m).value = p; };
     m.querySelector('[data-x]').onclick = m.close;
     $('#uS', m).onclick = () => act($('#uS', m), async () => {
-      const r = await gs('api_userSave', { baru, username: $('#uU', m).value, nama: $('#uN', m).value, role: $('#uR', m).value, aktif: baru ? 'YA' : $('#uA', m).value, password: $('#uP', m).value });
+      const r = await gs('api_userSave', { baru, username: $('#uU', m).value, nama: $('#uN', m).value, role: $('#uR', m).value, aktif: baru ? 'YA' : $('#uA', m).value, password: $('#uP', m).value, email: $('#uE', m).value });
       m.close(); toast('Pengguna disimpan.'); renderUsers(r);
     });
   };
   const renderUsers = r => {
     $('#uList').innerHTML = table([
-      { h: 'Pengguna', f: u => `<span class="uav">${esc(initials(u.nama))}</span><b>${esc(u.nama)}</b> <span class="small muted">${esc(u.username)}${u.username === S.me.username ? ' · Anda' : ''}</span>` },
+      { h: 'Pengguna', f: u => `<span class="uav">${esc(initials(u.nama))}</span><b>${esc(u.nama)}</b> <span class="small muted">${esc(u.username)}${u.username === S.me.username ? ' · Anda' : ''}</span><div class="small muted" style="margin-left:46px">${u.email ? esc(u.email) : '<span style="color:var(--loss)">belum ada email</span>'}</div>` },
       { h: 'Peran', f: u => `<span class="role ${u.role}">${esc((S.roles[u.role] || {}).label || u.role)}</span>` },
       { h: 'Status', f: u => u.aktif === 'TIDAK' ? st('BATAL').replace('Batal', 'Nonaktif') : u.harus_ganti === 'YA' ? '<span class="st SEBAGIAN">Menunggu ganti password</span>' : st('AKTIF') },
       { h: 'Terakhir masuk', f: u => `<span class="small muted">${esc(u.login_terakhir || '—')}</span>` }
@@ -6398,6 +6629,27 @@ boot();
 <script>
 /* Demo: keluar tidak memuat ulang halaman (data hanya ada di memori), jadi peran lain bisa dicoba. */
 logout = async function () { try { await gs('api_logout'); } catch (e) {} TOK.clear(); S.me = null; showAuth('login', 'Coba masuk sebagai owner, akuntan, staf, atau viewer — password demo1234.'); };
+/* Demo: email lupa password tidak benar-benar dikirim; tampilkan isinya di layar. */
+(function () {
+  var asli = rpcRaw;
+  rpcRaw = function (fn, args) {
+    var n = (window.__mail || []).length;
+    return asli(fn, args).then(function (r) {
+      if (fn === 'auth_forgot') setTimeout(function () {
+        var f = document.getElementById('authF'); if (!f) return;
+        var m = window.__mail[window.__mail.length - 1];
+        var box = document.createElement('div'); box.className = 'note';
+        if (window.__mail.length > n && m) {
+          var tok = decodeURIComponent((m.body.match(/reset=([^\s]+)/) || [])[1] || '');
+          box.innerHTML = '<b>Demo:</b> email tidak benar-benar dikirim. Isi email untuk ' + esc(m.to) + ' berisi tombol "Buat password baru". <button class="btn primary" type="button" style="margin-top:10px;width:100%">Buka link dari email</button>';
+          box.querySelector('button').onclick = function () { rpcRaw('auth_resetCheck', [tok]).then(function (i) { showReset(tok, i); }); };
+        } else box.innerHTML = '<b>Demo:</b> tidak ada email terkirim, karena akun itu tidak ditemukan. Coba owner, akuntan, staf, viewer, atau owner@contoh.id.';
+        f.insertBefore(box, f.lastElementChild);
+      }, 30);
+      return r;
+    });
+  };
+})();
 (function () {
   var b = document.createElement('div'); b.id = 'demoBar';
   b.innerHTML = '<b>Demo</b> Data fiktif, hilang saat halaman ditutup. AI disimulasikan. <button type="button">Akun demo</button>';
@@ -6406,7 +6658,7 @@ logout = async function () { try { await gs('api_logout'); } catch (e) {} TOK.cl
     var m = modal('Akun demo', '<p style="margin-top:0">Keluar lewat avatar di kanan atas, lalu masuk dengan salah satu akun berikut untuk melihat perbedaan hak akses.</p>' +
       table([{ h: 'Username', f: function (x) { return '<b>' + x[0] + '</b>'; } }, { h: 'Peran', f: function (x) { return '<span class="role ' + x[1].toUpperCase() + '">' + x[1] + '</span>'; } }, { h: 'Yang terlihat', f: function (x) { return '<span class="small">' + x[2] + '</span>'; } }],
         [['owner', 'Owner', 'Semua fitur, termasuk kelola pengguna dan pengaturan'], ['akuntan', 'Akuntan', 'Transaksi, jurnal, bank, pajak, laporan lengkap'], ['staf', 'Staf', 'Input transaksi saja; tanpa pembatalan dan laporan keuangan'], ['viewer', 'Viewer', 'Dashboard dan laporan, tanpa mengubah data']]) +
-      '<p class="small muted">Password semua akun: <b>demo1234</b></p>', '<button class="btn primary" data-x>Mengerti</button>', 'md');
+      '<p class="small muted">Password semua akun: <b>demo1234</b>. Ingin mencoba Lupa password? Keluar, klik Lupa password?, lalu isi salah satu username di atas.</p>', '<button class="btn primary" data-x>Mengerti</button>', 'md');
     m.querySelector('[data-x]').onclick = m.close;
   };
 })();
